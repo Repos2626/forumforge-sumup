@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates>
+  <template type="admin" title="payment_profile_gavosumup" version_id="1000070" version_string="1.0.0"><![CDATA[<xf:textboxrow name="options[api_key]" value="{$profile.options.api_key}" autocomplete="off"
+	label="{{ phrase('gavo_sumup_api_key') }}"
+	explain="{{ phrase('gavo_sumup_api_key_explain') }}" />
+
+<xf:textboxrow name="options[merchant_code]" value="{$profile.options.merchant_code}" maxlength="20"
+	label="{{ phrase('gavo_sumup_merchant_code') }}"
+	explain="{{ phrase('gavo_sumup_merchant_code_explain') }}" />
+
+<xf:if is="$profile.options.merchant_code">
+	<xf:formrow label="{{ phrase('gavo_sumup_account') }}">
+		<xf:if is="$profile.options.sandbox == -1">
+			<strong>{{ phrase('gavo_sumup_account_type_unknown') }}</strong>
+		<xf:elseif is="$profile.options.sandbox" />
+			<strong>{{ phrase('gavo_sumup_sandbox_account') }}</strong>
+			<div class="formRow-explain">{{ phrase('gavo_sumup_sandbox_account_explain') }}</div>
+		<xf:else />
+			<strong>{{ phrase('gavo_sumup_live_account') }}</strong>
+		</xf:if>
+		<xf:if is="$profile.options.merchant_currency">
+			<div class="formRow-explain">{{ phrase('gavo_sumup_account_currency_x', {'currency': $profile.options.merchant_currency}) }}</div>
+		</xf:if>
+	</xf:formrow>
+</xf:if>
+
+<hr class="formRowSep" />
+
+<xf:formrow label="">
+	<div class="formRow-explain">{{ phrase('gavo_sumup_how_it_works') }}</div>
+</xf:formrow>]]></template>
+</templates>

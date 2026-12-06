@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<phrases>
+  <phrase title="gavo_sumup_account" version_id="1000070" version_string="1.0.0"><![CDATA[SumUp account]]></phrase>
+  <phrase title="gavo_sumup_account_currency_x" version_id="1000070" version_string="1.0.0"><![CDATA[Account currency: {currency}. Price your items in the same currency.]]></phrase>
+  <phrase title="gavo_sumup_account_type_unknown" version_id="1000070" version_string="1.0.0"><![CDATA[The key works, but SumUp didn't say whether this is a sandbox (test) or live account.]]></phrase>
+  <phrase title="gavo_sumup_api_key" version_id="1000070" version_string="1.0.0"><![CDATA[SumUp API key]]></phrase>
+  <phrase title="gavo_sumup_api_key_explain" version_id="1000070" version_string="1.0.0"><![CDATA[Your secret API key, starting <code>sup_sk_</code>. Create it in the SumUp dashboard under <b>Settings → For developers → API keys</b>. A key from a sandbox (test) merchant takes test payments only.]]></phrase>
+  <phrase title="gavo_sumup_api_key_should_start_sup_sk" version_id="1000070" version_string="1.0.0"><![CDATA[That doesn't look like a SumUp secret API key — it should start with sup_sk_.]]></phrase>
+  <phrase title="gavo_sumup_could_not_check_key_x" version_id="1000070" version_string="1.0.0"><![CDATA[SumUp didn't accept the API key and merchant code: {error}]]></phrase>
+  <phrase title="gavo_sumup_could_not_start_payment" version_id="1000070" version_string="1.0.0"><![CDATA[The payment couldn't be started with SumUp. Please try again in a moment.]]></phrase>
+  <phrase title="gavo_sumup_enter_api_key_and_merchant_code" version_id="1000070" version_string="1.0.0"><![CDATA[Please enter your SumUp API key and merchant code.]]></phrase>
+  <phrase title="gavo_sumup_how_it_works" version_id="1000070" version_string="1.0.0"><![CDATA[Buyers pay on SumUp's own secure payment page and then return to the forum. SumUp tells the forum when a payment goes through; the forum always checks the payment with SumUp before completing a purchase, so nothing needs setting up on the SumUp side. One-off payments only (no automatic renewals).]]></phrase>
+  <phrase title="gavo_sumup_live_account" version_id="1000070" version_string="1.0.0"><![CDATA[Live account — real payments]]></phrase>
+  <phrase title="gavo_sumup_merchant_code" version_id="1000070" version_string="1.0.0"><![CDATA[Merchant code]]></phrase>
+  <phrase title="gavo_sumup_merchant_code_explain" version_id="1000070" version_string="1.0.0"><![CDATA[Shown under your business name at the top left of the SumUp dashboard (e.g. <code>MABC1234</code>). A sandbox merchant has its own code.]]></phrase>
+  <phrase title="gavo_sumup_payment_not_completed" version_id="1000070" version_string="1.0.0"><![CDATA[The payment wasn't completed, so nothing has been charged.]]></phrase>
+  <phrase title="gavo_sumup_payment_still_processing" version_id="1000070" version_string="1.0.0"><![CDATA[Thanks — your payment is still being confirmed by SumUp. Your purchase will be completed as soon as it goes through; this normally takes a few moments.]]></phrase>
+  <phrase title="gavo_sumup_sandbox_account" version_id="1000070" version_string="1.0.0"><![CDATA[Sandbox (test) account]]></phrase>
+  <phrase title="gavo_sumup_sandbox_account_explain" version_id="1000070" version_string="1.0.0"><![CDATA[Payments are not real. Pay with a SumUp test card, e.g. 4200 0000 0000 0091, any future expiry date and any 3-digit CVV. Switch to your live merchant's key and code when you're ready to sell.]]></phrase>
+</phrases>
