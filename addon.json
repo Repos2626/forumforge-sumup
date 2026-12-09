@@ -2,12 +2,12 @@
     "legacy_addon_id": "",
     "title": "[ForumF] SumUp payments",
     "description": "Take card payments for user upgrades and other purchases through SumUp's hosted checkout.",
-    "version_id": 1000370,
-    "version_string": "1.0.3",
+    "version_id": 1010070,
+    "version_string": "1.1.0",
     "dev": "ForumForge",
     "dev_url": "https://forumforge.org/",
     "faq_url": "https://forumforge.org/resources/",
-    "support_url": "https://forumforge.org/forums/",
+    "support_url": "https://forumforge.org/threads/31866/",
     "extra_urls": [],
     "require": {
         "XF": [

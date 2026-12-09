@@ -1,6 +1,6 @@
 <?php
 
-namespace Gavo\SumUp\Payment;
+namespace ForumForge\SumUp\Payment;
 
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
@@ -46,12 +46,12 @@ class SumUp extends AbstractProvider
 
 		if ($options['api_key'] === '' || $options['merchant_code'] === '')
 		{
-			$errors[] = \XF::phrase('gavo_sumup_enter_api_key_and_merchant_code');
+			$errors[] = \XF::phrase('ffsumup_enter_api_key_and_merchant_code');
 			return false;
 		}
 		if (!str_starts_with($options['api_key'], 'sup_sk_'))
 		{
-			$errors[] = \XF::phrase('gavo_sumup_api_key_should_start_sup_sk');
+			$errors[] = \XF::phrase('ffsumup_api_key_should_start_sup_sk');
 			return false;
 		}
 
@@ -67,7 +67,7 @@ class SumUp extends AbstractProvider
 		}
 		if ($merchant === null)
 		{
-			$errors[] = \XF::phrase('gavo_sumup_could_not_check_key_x', ['error' => $error]);
+			$errors[] = \XF::phrase('ffsumup_could_not_check_key_x', ['error' => $error]);
 			return false;
 		}
 		$options['sandbox'] = array_key_exists('sandbox', $merchant) && $merchant['sandbox'] === null ? -1 : (!empty($merchant['sandbox']) ? 1 : 0); // -1: couldn't tell
@@ -116,7 +116,7 @@ class SumUp extends AbstractProvider
 		if (!$checkout || empty($checkout['hosted_checkout_url']) || empty($checkout['id']))
 		{
 			\XF::logError('SumUp: could not create a checkout: ' . $error);
-			throw $controller->exception($controller->error(\XF::phrase('gavo_sumup_could_not_start_payment')));
+			throw $controller->exception($controller->error(\XF::phrase('ffsumup_could_not_start_payment')));
 		}
 
 		$purchaseRequest->provider_metadata = (string) $checkout['id'];
@@ -166,11 +166,11 @@ class SumUp extends AbstractProvider
 		if ($status === 'PENDING')
 		{
 			// e.g. a bank still confirming it: the notification completes it when it's done.
-			return $controller->message(\XF::phrase('gavo_sumup_payment_still_processing'));
+			return $controller->message(\XF::phrase('ffsumup_payment_still_processing'));
 		}
 
 		// FAILED, EXPIRED or not found: back to where the purchase started.
-		return $controller->redirect($purchase->cancelUrl, \XF::phrase('gavo_sumup_payment_not_completed'));
+		return $controller->redirect($purchase->cancelUrl, \XF::phrase('ffsumup_payment_not_completed'));
 	}
 
 	public function setupCallback(Request $request)
@@ -351,7 +351,7 @@ class SumUp extends AbstractProvider
 	{
 		try
 		{
-			\XF::db()->fetchOne('SELECT GET_LOCK(?, 15)', 'gavosumup_' . $requestKey);
+			\XF::db()->fetchOne('SELECT GET_LOCK(?, 15)', 'ffsumup_' . $requestKey);
 		}
 		catch (\Exception $e)
 		{
