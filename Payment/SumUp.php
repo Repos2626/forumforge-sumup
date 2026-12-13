@@ -287,18 +287,37 @@ class SumUp extends AbstractProvider
 
 	/**
 	 * XenForo catches \Exception around the receipt email but not \Error (e.g. another add-on's broken mailer class),
-	 * which would stop the payment being logged: then SumUp's retries could apply the purchase again. Anything that
-	 * goes wrong after the purchase is applied is logged, and the payment still recorded.
+	 * which would stop the payment being logged: then SumUp's retries could apply the purchase again. So anything that
+	 * goes wrong AFTER the purchase is applied is logged and the payment still recorded. A failure in applying the
+	 * purchase itself is not caught: it must not be logged as a completed payment, so SumUp's retry can apply it.
 	 */
 	public function completeTransaction(CallbackState $state)
 	{
-		try
+		if ($state->paymentResult !== CallbackState::PAYMENT_RECEIVED)
 		{
 			parent::completeTransaction($state);
+			return;
+		}
+
+		$handler = $state->getPurchasableHandler();
+		$handler->completePurchase($state);
+
+		try
+		{
+			$handler->sendPaymentReceipt($state);
 		}
 		catch (\Throwable $e)
 		{
-			\XF::logException($e, false, 'SumUp: error after the purchase was completed (e.g. sending the receipt): ');
+			\XF::logException($e, false, 'SumUp: error sending the payment receipt: ');
+		}
+
+		try
+		{
+			$handler->postCompleteTransaction($state);
+		}
+		catch (\Throwable $e)
+		{
+			\XF::logException($e, false, 'SumUp: error after the purchase was completed: ');
 			if (!$state->logType)
 			{
 				$state->logType = 'payment';
