@@ -21,10 +21,15 @@ use XF\Purchasable\Purchase;
  *    id), and the buyer comes back to purchase/process. Neither is trusted: both fetch the checkout from SumUp's API
  *    with the profile's secret key and only a PAID checkout whose reference, amount and currency match is completed.
  * 3. Whichever arrives first completes the purchase; the other finds the transaction already logged and stops.
+ * 4. SumUp sends no notification for refunds and chargebacks, so Cron\Refunds asks SumUp every hour which transactions
+ *    changed (checkRefunds) and reverses the purchases whose payment was returned in full.
  */
 class SumUp extends AbstractProvider
 {
 	protected const API = 'https://api.sumup.com';
+
+	/** Pages of 100 changed transactions read in one refund check. */
+	protected const REFUND_PAGES = 20;
 
 	/** Currencies SumUp checkouts accept. */
 	protected const CURRENCIES = ['BRL', 'CHF', 'CLP', 'COP', 'CZK', 'DKK', 'EUR', 'GBP', 'HRK', 'HUF', 'NOK', 'PLN', 'RON', 'SEK', 'USD'];
@@ -266,7 +271,51 @@ class SumUp extends AbstractProvider
 			$state->httpCode = 200;
 			return false;
 		}
-		return parent::validateTransaction($state);
+		if (!parent::validateTransaction($state))
+		{
+			return false;
+		}
+		return $this->validateNotRefunded($state);
+	}
+
+	/**
+	 * A checkout stays PAID after its payment is refunded, so a late notification or return must not complete it.
+	 */
+	protected function validateNotRefunded(CallbackState $state): bool
+	{
+		$changed = false;
+		foreach ((array) ($state->checkout['transactions'] ?? []) as $t)
+		{
+			if ((string) ($t['transaction_code'] ?? '') === $state->transactionId
+				&& in_array(strtoupper((string) ($t['status'] ?? '')), ['REFUNDED', 'CANCELLED'], true))
+			{
+				$changed = true;
+			}
+		}
+		if (!$changed)
+		{
+			return true;
+		}
+
+		$profile = $state->getPaymentProfile();
+		$transaction = $profile ? $this->loadTransaction($profile, $state->transactionId, $error) : null;
+		if (!$transaction)
+		{
+			$state->logType = 'error';
+			$state->logMessage = 'Could not check whether this payment was refunded: ' . ($error ?? 'unknown error');
+			$state->httpCode = 503; // let SumUp try again later
+			return false;
+		}
+
+		$returned = $this->getReturnedPayment($transaction);
+		if ($returned && $returned['full'])
+		{
+			$state->logType = 'info';
+			$state->logMessage = 'This payment has already been returned to the buyer. No action to take.';
+			$state->httpCode = 200;
+			return false;
+		}
+		return true;
 	}
 
 	public function validateCost(CallbackState $state)
@@ -347,6 +396,318 @@ class SumUp extends AbstractProvider
 			'transaction_code' => $state->transactionId,
 			'checkout_reference' => $checkout['checkout_reference'] ?? null,
 		];
+		if ($state->returned)
+		{
+			$state->logDetails = [
+				'source' => $state->source,
+				'transaction_code' => $state->transactionCode,
+				'reason' => $state->returned['reason'],
+				'amount' => $state->returned['amount'],
+				'returned_amount' => $state->returned['returned'],
+				'currency' => $state->returned['currency'],
+			];
+		}
+	}
+
+	/**
+	 * Ask SumUp which transactions changed since the last check and reverse the purchases whose payment was returned.
+	 *
+	 * $progress is what the last call returned (empty the first time): 'since' is moved on only when every changed
+	 * transaction was dealt with, so nothing is missed when SumUp can't be reached. Checking a refund twice is harmless.
+	 *
+	 * @param array<string, mixed> $progress
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function checkRefunds(PaymentProfile $profile, array $progress, ?string &$error = null): array
+	{
+		$error = null;
+		$merchantCode = (string) ($profile->options['merchant_code'] ?? '');
+		if ($merchantCode === '' || empty($profile->options['api_key']))
+		{
+			return $progress;
+		}
+
+		$now = time();
+		$since = (int) ($progress['since'] ?? $now - 86400);
+		$started = (int) ($progress['started'] ?? $now);
+		$restart = ['since' => $since];
+		$path = '/v2.1/merchants/' . rawurlencode($merchantCode) . '/transactions/history?';
+		$baseQuery = [
+			'changes_since' => gmdate('Y-m-d\TH:i:s\Z', $since),
+			'order' => 'ascending',
+			'limit' => 100,
+		];
+		$next = (string) ($progress['next'] ?? '');
+
+		for ($page = 0; $page < self::REFUND_PAGES; $page++)
+		{
+			$query = $baseQuery;
+			if ($next !== '')
+			{
+				parse_str($next, $nextQuery);
+				$query = $nextQuery + $baseQuery;
+			}
+
+			$history = $this->api('GET', $path . http_build_query($query), (string) $profile->options['api_key'], [], $apiError);
+			if ($history === null || !is_array($history['items'] ?? null))
+			{
+				$error = 'could not fetch the transaction history: ' . ($apiError ?: 'unexpected answer');
+				return $restart;
+			}
+
+			if (!$this->checkChangedTransactions($profile, $history['items'], $error))
+			{
+				return $restart;
+			}
+
+			$previous = $next;
+			$next = '';
+			foreach ((array) ($history['links'] ?? []) as $link)
+			{
+				if (($link['rel'] ?? '') === 'next' && !empty($link['href']))
+				{
+					$href = (string) $link['href'];
+					$next = strpos($href, '?') === false ? $href : substr($href, strpos($href, '?') + 1);
+				}
+			}
+			if ($next === '' || $next === $previous || !$history['items'])
+			{
+				// Overlap the next check by an hour, in case a change shows up late in SumUp's history.
+				return ['since' => $started - 3600];
+			}
+		}
+
+		// Many changes: carry on from here next time.
+		return ['since' => $since, 'started' => $started, 'next' => $next];
+	}
+
+	/**
+	 * @param array<int, array<string, mixed>> $items
+	 */
+	protected function checkChangedTransactions(PaymentProfile $profile, array $items, ?string &$error = null): bool
+	{
+		$refundedAmounts = [];
+		foreach ($items as $item)
+		{
+			$code = (string) ($item['transaction_code'] ?? '');
+			if ($code !== '')
+			{
+				$refundedAmounts[$code] = max($refundedAmounts[$code] ?? 0, abs((float) ($item['refunded_amount'] ?? 0)));
+			}
+		}
+		if (!$refundedAmounts)
+		{
+			return true;
+		}
+
+		// Only payments this forum completed: the account may take other payments too.
+		$db = \XF::db();
+		$requestKeys = $db->fetchPairs(
+			'SELECT transaction_id, purchase_request_key
+			FROM xf_payment_provider_log
+			WHERE provider_id = ? AND log_type = \'payment\'
+				AND transaction_id IN (' . $db->quote(array_map('strval', array_keys($refundedAmounts))) . ')',
+			$this->providerId
+		);
+
+		$success = true;
+		foreach ($requestKeys as $code => $requestKey)
+		{
+			$code = (string) $code;
+			try
+			{
+				if (!$this->checkTransaction($profile, $code, (string) $requestKey, $refundedAmounts[$code] ?? 0, $transactionError))
+				{
+					$error = "could not check transaction $code: $transactionError";
+					$success = false;
+				}
+			}
+			catch (\Throwable $e)
+			{
+				\XF::logException($e, true, "SumUp: error reversing the purchase of transaction $code: ");
+				$error = "could not reverse the purchase of transaction $code";
+				$success = false;
+			}
+		}
+		return $success;
+	}
+
+	/**
+	 * Reverse one purchase if its payment was returned. False if SumUp couldn't be asked.
+	 */
+	protected function checkTransaction(PaymentProfile $profile, string $code, string $requestKey, float $refundedAmount, ?string &$error = null): bool
+	{
+		$error = null;
+		$this->lock($requestKey);
+
+		if ($this->isRefundLogged("$code:refund"))
+		{
+			return true;
+		}
+
+		$transaction = $this->loadTransaction($profile, $code, $error);
+		if (!$transaction)
+		{
+			return false;
+		}
+		$returned = $this->getReturnedPayment($transaction, $refundedAmount);
+		if (!$returned)
+		{
+			return true;
+		}
+
+		$state = new CallbackState();
+		$state->source = 'refund_check';
+		$state->requestKey = $requestKey;
+		$state->purchaseRequest = \XF::em()->findOne(PurchaseRequest::class, ['request_key' => $requestKey]);
+		$state->paymentProfile = $profile;
+		$state->transactionCode = $code;
+		$state->returned = $returned;
+
+		if (!$returned['full'])
+		{
+			// The buyer still paid for part of it, so whether they keep it is for the administrator to decide.
+			$state->transactionId = "$code:partial:" . number_format($returned['returned'], 2, '.', '');
+			if (!$this->isRefundLogged($state->transactionId))
+			{
+				$state->logType = 'info';
+				$state->logMessage = sprintf(
+					'Partly refunded (%.2f of %.2f %s). The purchase has not been changed.',
+					$returned['returned'],
+					$returned['amount'],
+					$returned['currency']
+				);
+				$this->log($state);
+			}
+			return true;
+		}
+
+		// A transaction ID of its own, so the reversal is found again and the payment's own log entry stays unique.
+		$state->transactionId = "$code:refund";
+		if ($this->validatePurchaseRequest($state) && $this->validatePurchasableHandler($state) && $this->validatePurchaser($state))
+		{
+			if ($this->isUpgradePaidAgain($state))
+			{
+				$state->logType = 'info';
+				$state->logMessage = 'Payment refunded/reversed. The member has paid for this upgrade again since, so it stays active.';
+			}
+			else
+			{
+				$state->paymentResult = CallbackState::PAYMENT_REVERSED;
+				$this->completeTransaction($state);
+			}
+		}
+		$this->log($state);
+		return true;
+	}
+
+	protected function isRefundLogged(string $transactionId): bool
+	{
+		return (bool) \XF::db()->fetchOne(
+			'SELECT 1 FROM xf_payment_provider_log WHERE transaction_id = ? AND provider_id = ? LIMIT 1',
+			[$transactionId, $this->providerId]
+		);
+	}
+
+	/**
+	 * A member has one active record per user upgrade, whichever payment it came from. When it belongs to a later
+	 * payment, refunding the earlier one must not end it.
+	 */
+	protected function isUpgradePaidAgain(CallbackState $state): bool
+	{
+		$purchaseRequest = $state->getPurchaseRequest();
+		if ($purchaseRequest->purchasable_type_id !== 'user_upgrade')
+		{
+			return false;
+		}
+		$activeKey = (string) \XF::db()->fetchOne(
+			'SELECT purchase_request_key FROM xf_user_upgrade_active WHERE user_id = ? AND user_upgrade_id = ?',
+			[$purchaseRequest->user_id, (int) ($purchaseRequest->extra_data['user_upgrade_id'] ?? 0)]
+		);
+		return $activeKey !== '' && $activeKey !== $purchaseRequest->request_key;
+	}
+
+	/**
+	 * Whether the money went back to the buyer. SumUp uses the status REFUNDED for full and partial refunds, so the
+	 * amounts decide which it is.
+	 *
+	 * @param array<string, mixed> $transaction
+	 *
+	 * @return array{full: bool, reason: string, amount: float, returned: float, currency: string}|null
+	 */
+	protected function getReturnedPayment(array $transaction, float $refundedAmount = 0): ?array
+	{
+		$amount = (float) ($transaction['amount'] ?? 0);
+		$statuses = [
+			strtoupper((string) ($transaction['status'] ?? '')),
+			strtoupper((string) ($transaction['simple_status'] ?? '')),
+		];
+		$result = [
+			'full' => true,
+			'reason' => '',
+			'amount' => $amount,
+			'returned' => $amount,
+			'currency' => (string) ($transaction['currency'] ?? ''),
+		];
+
+		if (array_intersect(['CHARGEBACK', 'NON_COLLECTION'], $statuses))
+		{
+			$result['reason'] = 'chargeback';
+			return $result;
+		}
+		if (in_array('CANCELLED', $statuses, true))
+		{
+			$result['reason'] = 'cancelled';
+			return $result;
+		}
+		if (!in_array('REFUNDED', $statuses, true))
+		{
+			return null;
+		}
+
+		$result['reason'] = 'refund';
+		// The same refunds are listed in both, under different names.
+		foreach (['events' => 'type', 'transaction_events' => 'event_type'] as $list => $typeKey)
+		{
+			$total = 0.0;
+			foreach ((array) ($transaction[$list] ?? []) as $event)
+			{
+				if (($event[$typeKey] ?? '') === 'REFUND' && ($event['status'] ?? '') !== 'FAILED')
+				{
+					$total += abs((float) ($event['amount'] ?? 0));
+				}
+			}
+			$refundedAmount = max($refundedAmount, $total);
+		}
+		// Without an amount, take it as a full refund, as XenForo does for other payment providers.
+		if ($refundedAmount > 0)
+		{
+			$result['returned'] = $refundedAmount;
+			$result['full'] = $refundedAmount > $amount - 0.005;
+		}
+		return $result;
+	}
+
+	/**
+	 * @return array<string, mixed>|null
+	 */
+	protected function loadTransaction(PaymentProfile $profile, string $code, ?string &$error = null): ?array
+	{
+		$transaction = $this->api(
+			'GET',
+			'/v2.1/merchants/' . rawurlencode((string) ($profile->options['merchant_code'] ?? '')) . '/transactions?'
+				. http_build_query(['transaction_code' => $code]),
+			(string) ($profile->options['api_key'] ?? ''),
+			[],
+			$error
+		);
+		if ($transaction && (string) ($transaction['transaction_code'] ?? '') !== $code)
+		{
+			$error = 'SumUp returned a different transaction';
+			return null;
+		}
+		return $transaction ?: null;
 	}
 
 	/** Fetch the checkout from SumUp with the purchase's payment profile key. */

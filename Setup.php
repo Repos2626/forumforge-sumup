@@ -58,5 +58,7 @@ class Setup extends AbstractSetup
 		// Payment profiles using SumUp stop working once the provider is gone, so they're removed too (purchase logs are kept).
 		$this->db()->delete('xf_payment_profile', 'provider_id = ?', self::PROVIDER_ID);
 		$this->db()->delete('xf_payment_provider', 'provider_id = ?', self::PROVIDER_ID);
+
+		\XF::registry()->delete(Cron\Refunds::REGISTRY_KEY);
 	}
 }

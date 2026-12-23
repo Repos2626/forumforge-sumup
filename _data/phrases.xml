@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <phrases>
+  <phrase title="cron_entry.ffsumupRefunds" version_id="1020070" version_string="1.2.0"><![CDATA[SumUp payments: Check for refunds]]></phrase>
   <phrase title="ffsumup_account" version_id="1000070" version_string="1.0.0"><![CDATA[SumUp account]]></phrase>
   <phrase title="ffsumup_account_currency_x" version_id="1000070" version_string="1.0.0"><![CDATA[Account currency: {currency}. Price your items in the same currency.]]></phrase>
   <phrase title="ffsumup_account_type_unknown" version_id="1000070" version_string="1.0.0"><![CDATA[The key works, but SumUp didn't say whether this is a sandbox (test) or live account.]]></phrase>
@@ -9,7 +10,7 @@
   <phrase title="ffsumup_could_not_check_key_x" version_id="1000070" version_string="1.0.0"><![CDATA[SumUp didn't accept the API key and merchant code: {error}]]></phrase>
   <phrase title="ffsumup_could_not_start_payment" version_id="1000070" version_string="1.0.0"><![CDATA[The payment couldn't be started with SumUp. Please try again in a moment.]]></phrase>
   <phrase title="ffsumup_enter_api_key_and_merchant_code" version_id="1000070" version_string="1.0.0"><![CDATA[Please enter your SumUp API key and merchant code.]]></phrase>
-  <phrase title="ffsumup_how_it_works" version_id="1000070" version_string="1.0.0"><![CDATA[Buyers pay on SumUp's own secure payment page and then return to the forum. SumUp tells the forum when a payment goes through; the forum always checks the payment with SumUp before completing a purchase, so nothing needs setting up on the SumUp side. One-off payments only (no automatic renewals).]]></phrase>
+  <phrase title="ffsumup_how_it_works" version_id="1020070" version_string="1.2.0"><![CDATA[Buyers pay on SumUp's own secure payment page and then return to the forum. SumUp tells the forum when a payment goes through; the forum always checks the payment with SumUp before completing a purchase, so nothing needs setting up on the SumUp side. Refunds and chargebacks are checked every hour, and the purchase is removed when a payment has been returned in full. One-off payments only (no automatic renewals).]]></phrase>
   <phrase title="ffsumup_live_account" version_id="1000070" version_string="1.0.0"><![CDATA[Live account — real payments]]></phrase>
   <phrase title="ffsumup_merchant_code" version_id="1000070" version_string="1.0.0"><![CDATA[Merchant code]]></phrase>
   <phrase title="ffsumup_merchant_code_explain" version_id="1000070" version_string="1.0.0"><![CDATA[Shown under your business name at the top left of the SumUp dashboard (e.g. <code>MABC1234</code>). A sandbox merchant has its own code.]]></phrase>

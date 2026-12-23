@@ -5,13 +5,17 @@ Take card payments for user upgrades and other purchases through SumUp's hosted 
 | | |
 |---|---|
 | Add-on ID | `ForumForge/SumUp` |
-| Current version | 1.1.0 |
+| Current version | 1.2.0 |
 | Requires | XenForo 2.3+ |
 | Product page | https://forumforge.org/resources/1/ |
 
 ## Install / upgrade (customers)
 
 Admin control panel â†’ **Add-ons** â†’ **Install/upgrade from archive**, then upload the release zip.
+
+## Refunds and chargebacks
+
+The cron entry "SumUp payments: Check for refunds" runs every hour and asks SumUp which transactions changed. When a payment was refunded in full, cancelled or charged back, the purchase is reversed (a user upgrade ends, for example) and the payment log shows it. After a partial refund the purchase stays, and the payment log notes the amount. If a chargeback is later decided in your favour, give the purchase back by hand.
 
 ## Development
 
